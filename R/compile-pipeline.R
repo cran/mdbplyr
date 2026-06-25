@@ -41,7 +41,7 @@ compile_pipeline <- function(x) {
   }
 
   if (length(ir$computed) > 0) {
-    stages[[length(stages) + 1]] <- list(`$addFields` = lapply(ir$computed, compile_mongo_expr))
+    stages[[length(stages) + 1]] <- compile_add_fields_stage(ir$computed)
   }
 
   if (!is.null(ir$projection)) {
@@ -81,18 +81,7 @@ compile_ir_op <- function(op) {
   switch(
     op$type,
     filter = list(list(`$match` = list(`$expr` = compile_filter_expr(op$predicates)))),
-    mutate = c(
-      if (length(op$computed) > 0) {
-        list(list(`$addFields` = lapply(op$computed, compile_mongo_expr)))
-      } else {
-        list()
-      },
-      if (length(op$sequence_fields) > 0) {
-        compile_sequence_stages(op$sequence_fields, op$groups)
-      } else {
-        list()
-      }
-    ),
+    mutate = compile_mutate_stages(op),
     project = list(list(`$project` = compile_projection_stage(op$projection))),
     summarise = list(
       list(`$group` = compile_group_stage(op)),
@@ -104,7 +93,45 @@ compile_ir_op <- function(op) {
       list(path = field_reference(op$field_source)),
       if (isTRUE(op$preserve_empty)) list(preserveNullAndEmptyArrays = TRUE) else list()
     ))),
+    join = op$stages,
     abort_invalid("compile_pipeline()", paste("cannot compile op", op$type))
+  )
+}
+
+#' @keywords internal
+compile_add_fields_stage <- function(computed) {
+  list(`$addFields` = lapply(computed, compile_mongo_expr))
+}
+
+#' @keywords internal
+compile_mutate_stages <- function(op) {
+  if (!is.null(op$steps)) {
+    stages <- list()
+
+    for (step in op$steps) {
+      stages <- c(stages, switch(
+        step$type,
+        computed = list(compile_add_fields_stage(stats::setNames(list(step$expr), step$field))),
+        sequence = compile_sequence_stages(step$fields, step$groups),
+        window = compile_window_stage(step),
+        abort_invalid("compile_pipeline()", paste("cannot compile mutate step", step$type))
+      ))
+    }
+
+    return(stages)
+  }
+
+  c(
+    if (length(op$computed) > 0) {
+      list(compile_add_fields_stage(op$computed))
+    } else {
+      list()
+    },
+    if (length(op$sequence_fields) > 0) {
+      compile_sequence_stages(op$sequence_fields, op$groups)
+    } else {
+      list()
+    }
   )
 }
 
@@ -246,16 +273,29 @@ compile_projection_stage <- function(projection) {
 #' @keywords internal
 compile_group_stage <- function(ir) {
   groups <- ir$groups %||% character()
-  group_sources <- ir$group_sources %||% stats::setNames(groups, groups)
 
   id_stage <- if (length(groups) == 0) {
     NULL
+  } else if (!is.null(ir$group_defs)) {
+    stats::setNames(lapply(groups, function(group) compile_group_key(ir$group_defs[[group]])), groups)
   } else {
+    group_sources <- ir$group_sources %||% stats::setNames(groups, groups)
     stats::setNames(lapply(unname(group_sources), field_reference), names(group_sources))
   }
 
   summaries <- lapply(ir$summaries, compile_agg)
   c(list(`_id` = id_stage), summaries)
+}
+
+#' @keywords internal
+compile_group_key <- function(def) {
+  if (is.null(def)) {
+    abort_invalid("compile_pipeline()", "encountered a group key without a definition.")
+  }
+  if (identical(def$type, "expr")) {
+    return(compile_mongo_expr(def$expr))
+  }
+  field_reference(def$source)
 }
 
 #' @keywords internal
@@ -268,7 +308,7 @@ compile_summary_projection <- function(ir) {
     }
   }
   for (name in names(ir$summaries)) {
-    stage[[name]] <- 1L
+    stage[[name]] <- compile_summary_value(name, ir$summaries[[name]])
   }
   stage
 }

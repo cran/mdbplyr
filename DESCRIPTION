@@ -1,6 +1,6 @@
 Package: mdbplyr
 Title: A Native Lazy Analytical Backend for MongoDB
-Version: 0.3.0
+Version: 0.4.0
 Authors@R: person(given = "Paolo", family = "Bosetti", role = c("aut", "cre"), email = "paolo.bosetti@unitn.it")
 Description: Provides a disciplined, lazy subset of 'dplyr' semantics for
     MongoDB aggregation pipelines. Queries remain lazy until collect() and
@@ -9,13 +9,13 @@ License: MIT + file LICENSE
 Encoding: UTF-8
 RoxygenNote: 7.3.3
 Depends: R (>= 4.2.0)
-Imports: cli, dplyr, jsonlite, rlang, tibble
+Imports: cli, dplyr, jsonlite, rlang, tibble, tidyselect
 Suggests: knitr, mongolite, rmarkdown, testthat (>= 3.0.0)
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 NeedsCompilation: no
-Packaged: 2026-04-22 06:55:56 UTC; p4010
+Packaged: 2026-06-25 10:44:19 UTC; p4010
 Author: Paolo Bosetti [aut, cre]
 Maintainer: Paolo Bosetti <paolo.bosetti@unitn.it>
 Repository: CRAN
-Date/Publication: 2026-04-22 13:20:02 UTC
+Date/Publication: 2026-06-25 11:10:11 UTC

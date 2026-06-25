@@ -575,6 +575,185 @@ array and you want one output row per array element.</p>
 <span id="cb23-4"><a href="#cb23-4" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
 </div>
 </div>
+<div id="new-in-v0.4.0" class="section level1">
+<h1>New in v0.4.0</h1>
+<p>The features in this section were added in <code>mdbplyr</code>
+v0.4.0. Each heading is marked <strong>(New from v0.4.0)</strong> so it
+is easy to tell them apart from the longer-standing subset above.</p>
+<div id="server-version-awareness-new-from-v0.4.0" class="section level2">
+<h2>Server version awareness (New from v0.4.0)</h2>
+<p><code>mdbplyr</code> now records the MongoDB server version when it
+can probe it, and some features are gated on a minimum version (for
+example <code>median()</code> needs 7.0+ and window functions need
+5.0+). When the version cannot be determined it is left unknown and the
+feature is allowed through, so the server still has the final say.</p>
+<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" tabindex="-1"></a><span class="co"># Probed automatically from a live connection, or set it explicitly:</span></span>
+<span id="cb24-2"><a href="#cb24-2" tabindex="-1"></a>starwars_tbl <span class="ot">&lt;-</span> <span class="fu">tbl_mongo</span>(</span>
+<span id="cb24-3"><a href="#cb24-3" tabindex="-1"></a>  starwars_collection,</span>
+<span id="cb24-4"><a href="#cb24-4" tabindex="-1"></a>  <span class="at">schema =</span> <span class="fu">names</span>(dplyr<span class="sc">::</span>starwars),</span>
+<span id="cb24-5"><a href="#cb24-5" tabindex="-1"></a>  <span class="at">server_version =</span> <span class="st">&quot;7.0&quot;</span></span>
+<span id="cb24-6"><a href="#cb24-6" tabindex="-1"></a>)</span>
+<span id="cb24-7"><a href="#cb24-7" tabindex="-1"></a></span>
+<span id="cb24-8"><a href="#cb24-8" tabindex="-1"></a><span class="fu">mongo_server_version</span>(starwars_tbl)</span></code></pre></div>
+</div>
+<div id="computed-group_by-keys-new-from-v0.4.0" class="section level2">
+<h2>Computed <code>group_by()</code> keys (New from v0.4.0)</h2>
+<p>Grouping is no longer limited to bare field names. A
+<strong>named</strong> computed key is translated into the MongoDB
+<code>$group._id</code>.</p>
+<div class="sourceCode" id="cb25"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb25-2"><a href="#cb25-2" tabindex="-1"></a>  <span class="fu">group_by</span>(<span class="at">height_band =</span> <span class="fu">floor</span>(height <span class="sc">/</span> <span class="dv">50</span>) <span class="sc">*</span> <span class="dv">50</span>) <span class="sc">|&gt;</span></span>
+<span id="cb25-3"><a href="#cb25-3" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">n =</span> <span class="fu">n</span>(), <span class="at">avg_mass =</span> <span class="fu">mean</span>(mass)) <span class="sc">|&gt;</span></span>
+<span id="cb25-4"><a href="#cb25-4" tabindex="-1"></a>  <span class="fu">arrange</span>(height_band) <span class="sc">|&gt;</span></span>
+<span id="cb25-5"><a href="#cb25-5" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+</div>
+<div id="more-summarise-accumulators-new-from-v0.4.0" class="section level2">
+<h2>More <code>summarise()</code> accumulators (New from v0.4.0)</h2>
+<p><code>summarise()</code> gained <code>sd()</code>,
+<code>var()</code>, <code>first()</code>, <code>last()</code>, and
+<code>n_distinct()</code>, alongside the original <code>n()</code>,
+<code>sum()</code>, <code>mean()</code>, <code>min()</code>, and
+<code>max()</code>.</p>
+<div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb26-2"><a href="#cb26-2" tabindex="-1"></a>  <span class="fu">group_by</span>(species) <span class="sc">|&gt;</span></span>
+<span id="cb26-3"><a href="#cb26-3" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb26-4"><a href="#cb26-4" tabindex="-1"></a>    <span class="at">n =</span> <span class="fu">n</span>(),</span>
+<span id="cb26-5"><a href="#cb26-5" tabindex="-1"></a>    <span class="at">sd_height =</span> <span class="fu">sd</span>(height),</span>
+<span id="cb26-6"><a href="#cb26-6" tabindex="-1"></a>    <span class="at">var_mass =</span> <span class="fu">var</span>(mass),</span>
+<span id="cb26-7"><a href="#cb26-7" tabindex="-1"></a>    <span class="at">first_name =</span> <span class="fu">first</span>(name),</span>
+<span id="cb26-8"><a href="#cb26-8" tabindex="-1"></a>    <span class="at">distinct_worlds =</span> <span class="fu">n_distinct</span>(homeworld)</span>
+<span id="cb26-9"><a href="#cb26-9" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb26-10"><a href="#cb26-10" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+<p><code>median()</code> and <code>quantile(probs = ...)</code> are also
+supported, but compile to <code>$percentile</code> and therefore require
+<strong>MongoDB 7.0+</strong>:</p>
+<div class="sourceCode" id="cb27"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb27-2"><a href="#cb27-2" tabindex="-1"></a>  <span class="fu">group_by</span>(species) <span class="sc">|&gt;</span></span>
+<span id="cb27-3"><a href="#cb27-3" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb27-4"><a href="#cb27-4" tabindex="-1"></a>    <span class="at">median_height =</span> <span class="fu">median</span>(height),</span>
+<span id="cb27-5"><a href="#cb27-5" tabindex="-1"></a>    <span class="at">p90_mass =</span> <span class="fu">quantile</span>(mass, <span class="at">probs =</span> <span class="fl">0.9</span>)</span>
+<span id="cb27-6"><a href="#cb27-6" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb27-7"><a href="#cb27-7" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+</div>
+<div id="tidyselect-helpers-in-select-new-from-v0.4.0" class="section level2">
+<h2>tidyselect helpers in <code>select()</code> (New from v0.4.0)</h2>
+<p>When the schema is known, <code>select()</code> accepts name-based
+tidyselect helpers (<code>starts_with()</code>,
+<code>ends_with()</code>, <code>contains()</code>,
+<code>matches()</code>, <code>everything()</code>,
+<code>all_of()</code>, <code>any_of()</code>), ranges, and negation.
+(<code>where()</code> is intentionally not supported, because column
+types are unknown without reading data.)</p>
+<div class="sourceCode" id="cb28"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb28-2"><a href="#cb28-2" tabindex="-1"></a>  <span class="fu">select</span>(name, <span class="fu">starts_with</span>(<span class="st">&quot;home&quot;</span>), <span class="fu">ends_with</span>(<span class="st">&quot;_color&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb28-3"><a href="#cb28-3" tabindex="-1"></a>  <span class="fu">collect</span>()</span>
+<span id="cb28-4"><a href="#cb28-4" tabindex="-1"></a></span>
+<span id="cb28-5"><a href="#cb28-5" tabindex="-1"></a><span class="co"># Drop columns with negation, or select from a character vector:</span></span>
+<span id="cb28-6"><a href="#cb28-6" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb28-7"><a href="#cb28-7" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span><span class="fu">ends_with</span>(<span class="st">&quot;_color&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb28-8"><a href="#cb28-8" tabindex="-1"></a>  <span class="fu">collect</span>()</span>
+<span id="cb28-9"><a href="#cb28-9" tabindex="-1"></a></span>
+<span id="cb28-10"><a href="#cb28-10" tabindex="-1"></a>cols <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;name&quot;</span>, <span class="st">&quot;height&quot;</span>, <span class="st">&quot;mass&quot;</span>)</span>
+<span id="cb28-11"><a href="#cb28-11" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb28-12"><a href="#cb28-12" tabindex="-1"></a>  <span class="fu">select</span>(<span class="fu">all_of</span>(cols)) <span class="sc">|&gt;</span></span>
+<span id="cb28-13"><a href="#cb28-13" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+<p>Pure bare-name selections still work exactly as before, including
+nested root paths such as <code>`message.measurements`</code>.</p>
+</div>
+<div id="coalesce-new-from-v0.4.0" class="section level2">
+<h2><code>coalesce()</code> (New from v0.4.0)</h2>
+<p><code>coalesce()</code> compiles to <code>$ifNull</code>, returning
+the first non-missing value.</p>
+<div class="sourceCode" id="cb29"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb29-2"><a href="#cb29-2" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">world =</span> <span class="fu">coalesce</span>(homeworld, <span class="st">&quot;unknown&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb29-3"><a href="#cb29-3" tabindex="-1"></a>  <span class="fu">select</span>(name, world) <span class="sc">|&gt;</span></span>
+<span id="cb29-4"><a href="#cb29-4" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+</div>
+<div id="across-new-from-v0.4.0" class="section level2">
+<h2><code>across()</code> (New from v0.4.0)</h2>
+<p><code>across()</code> works in both <code>mutate()</code> and
+<code>summarise()</code>. It expands a column selection and a function
+spec into one assignment per (column, function) pair. <code>.fns</code>
+accepts a bare function name, a <code>~</code> lambda (using
+<code>.x</code>), or a named list of those, and <code>.names</code> glue
+(<code>{.col}</code>, <code>{.fn}</code>) controls the output names.</p>
+<div class="sourceCode" id="cb30"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" tabindex="-1"></a><span class="co"># One aggregate over several columns</span></span>
+<span id="cb30-2"><a href="#cb30-2" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb30-3"><a href="#cb30-3" tabindex="-1"></a>  <span class="fu">group_by</span>(species) <span class="sc">|&gt;</span></span>
+<span id="cb30-4"><a href="#cb30-4" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="fu">across</span>(<span class="fu">c</span>(height, mass), mean, <span class="at">na.rm =</span> <span class="cn">TRUE</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb30-5"><a href="#cb30-5" tabindex="-1"></a>  <span class="fu">collect</span>()</span>
+<span id="cb30-6"><a href="#cb30-6" tabindex="-1"></a></span>
+<span id="cb30-7"><a href="#cb30-7" tabindex="-1"></a><span class="co"># A named list of aggregates -&gt; {.col}_{.fn} output names</span></span>
+<span id="cb30-8"><a href="#cb30-8" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb30-9"><a href="#cb30-9" tabindex="-1"></a>  <span class="fu">group_by</span>(species) <span class="sc">|&gt;</span></span>
+<span id="cb30-10"><a href="#cb30-10" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="fu">across</span>(<span class="fu">c</span>(height, mass), <span class="fu">list</span>(<span class="at">avg =</span> mean, <span class="at">max =</span> max))) <span class="sc">|&gt;</span></span>
+<span id="cb30-11"><a href="#cb30-11" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+<div class="sourceCode" id="cb31"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb31-1"><a href="#cb31-1" tabindex="-1"></a><span class="co"># A lambda applied to each selected column, with custom output names</span></span>
+<span id="cb31-2"><a href="#cb31-2" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb31-3"><a href="#cb31-3" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="fu">across</span>(<span class="fu">c</span>(height, mass), <span class="sc">~</span> .x <span class="sc">/</span> <span class="dv">100</span>, <span class="at">.names =</span> <span class="st">&quot;{.col}_scaled&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb31-4"><a href="#cb31-4" tabindex="-1"></a>  <span class="fu">select</span>(name, height_scaled, mass_scaled) <span class="sc">|&gt;</span></span>
+<span id="cb31-5"><a href="#cb31-5" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+</div>
+<div id="window-functions-new-from-v0.4.0" class="section level2">
+<h2>Window functions (New from v0.4.0)</h2>
+<p>Window functions in <code>mutate()</code> / <code>transmute()</code>
+compile to MongoDB <code>$setWindowFields</code> and therefore require
+<strong>MongoDB 5.0+</strong>. They partition by the current
+<code>group_by()</code> keys.</p>
+<p>Ranking functions take the column to order by (optionally wrapped in
+<code>desc()</code>):</p>
+<div class="sourceCode" id="cb32"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb32-1"><a href="#cb32-1" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb32-2"><a href="#cb32-2" tabindex="-1"></a>  <span class="fu">group_by</span>(species) <span class="sc">|&gt;</span></span>
+<span id="cb32-3"><a href="#cb32-3" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">height_rank =</span> <span class="fu">min_rank</span>(<span class="fu">desc</span>(height))) <span class="sc">|&gt;</span></span>
+<span id="cb32-4"><a href="#cb32-4" tabindex="-1"></a>  <span class="fu">select</span>(name, species, height, height_rank) <span class="sc">|&gt;</span></span>
+<span id="cb32-5"><a href="#cb32-5" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+<p>Cumulative and offset windows take their order from a preceding
+<code>arrange()</code> (and the stage reorders the output by that
+key):</p>
+<div class="sourceCode" id="cb33"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb33-1"><a href="#cb33-1" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb33-2"><a href="#cb33-2" tabindex="-1"></a>  <span class="fu">arrange</span>(height) <span class="sc">|&gt;</span></span>
+<span id="cb33-3"><a href="#cb33-3" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">cumulative_mass =</span> <span class="fu">cumsum</span>(mass)) <span class="sc">|&gt;</span></span>
+<span id="cb33-4"><a href="#cb33-4" tabindex="-1"></a>  <span class="fu">select</span>(name, height, mass, cumulative_mass) <span class="sc">|&gt;</span></span>
+<span id="cb33-5"><a href="#cb33-5" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+<div class="sourceCode" id="cb34"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb34-1"><a href="#cb34-1" tabindex="-1"></a>starwars_tbl <span class="sc">|&gt;</span></span>
+<span id="cb34-2"><a href="#cb34-2" tabindex="-1"></a>  <span class="fu">arrange</span>(height) <span class="sc">|&gt;</span></span>
+<span id="cb34-3"><a href="#cb34-3" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb34-4"><a href="#cb34-4" tabindex="-1"></a>    <span class="at">prev_height =</span> <span class="fu">lag</span>(height),</span>
+<span id="cb34-5"><a href="#cb34-5" tabindex="-1"></a>    <span class="at">next_height =</span> <span class="fu">lead</span>(height, <span class="at">default =</span> <span class="dv">0</span>)</span>
+<span id="cb34-6"><a href="#cb34-6" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb34-7"><a href="#cb34-7" tabindex="-1"></a>  <span class="fu">select</span>(name, height, prev_height, next_height) <span class="sc">|&gt;</span></span>
+<span id="cb34-8"><a href="#cb34-8" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+<p><code>row_number()</code> is available as an alias for the existing
+<code>1:n()</code> row-numbering.</p>
+</div>
+<div id="joins-new-from-v0.4.0" class="section level2">
+<h2>Joins (New from v0.4.0)</h2>
+<p><code>inner_join()</code>, <code>left_join()</code>,
+<code>semi_join()</code>, and <code>anti_join()</code> compile to
+MongoDB <code>$lookup</code> against another collection in the same
+database. The right-hand side must be a plain <code>tbl_mongo</code> (a
+collection reference with a known schema and no lazy operations).</p>
+<div class="sourceCode" id="cb35"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb35-1"><a href="#cb35-1" tabindex="-1"></a>films_tbl <span class="ot">&lt;-</span> <span class="fu">tbl_mongo</span>(</span>
+<span id="cb35-2"><a href="#cb35-2" tabindex="-1"></a>  mongolite<span class="sc">::</span><span class="fu">mongo</span>(<span class="at">collection =</span> <span class="st">&quot;films&quot;</span>, <span class="at">db =</span> <span class="st">&quot;mdbplyr&quot;</span>),</span>
+<span id="cb35-3"><a href="#cb35-3" tabindex="-1"></a>  <span class="at">schema =</span> <span class="fu">c</span>(<span class="st">&quot;film_id&quot;</span>, <span class="st">&quot;title&quot;</span>, <span class="st">&quot;director&quot;</span>)</span>
+<span id="cb35-4"><a href="#cb35-4" tabindex="-1"></a>)</span></code></pre></div>
+<p>A mutating join flattens the match by default (one row per matched
+pair, with colliding columns suffixed):</p>
+<div class="sourceCode" id="cb36"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb36-1"><a href="#cb36-1" tabindex="-1"></a>appearances_tbl <span class="sc">|&gt;</span></span>
+<span id="cb36-2"><a href="#cb36-2" tabindex="-1"></a>  <span class="fu">inner_join</span>(films_tbl, <span class="at">by =</span> <span class="st">&quot;film_id&quot;</span>) <span class="sc">|&gt;</span></span>
+<span id="cb36-3"><a href="#cb36-3" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+<p><code>left_join()</code> keeps unmatched left rows. Filtering joins
+keep the left columns and only test whether a match exists:</p>
+<div class="sourceCode" id="cb37"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb37-1"><a href="#cb37-1" tabindex="-1"></a>appearances_tbl <span class="sc">|&gt;</span></span>
+<span id="cb37-2"><a href="#cb37-2" tabindex="-1"></a>  <span class="fu">semi_join</span>(films_tbl, <span class="at">by =</span> <span class="fu">c</span>(<span class="st">&quot;movie_id&quot;</span> <span class="ot">=</span> <span class="st">&quot;film_id&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb37-3"><a href="#cb37-3" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+<p>Pass <code>unnest = FALSE</code> to keep the matched documents as a
+native nested array column instead of flattening them:</p>
+<div class="sourceCode" id="cb38"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb38-1"><a href="#cb38-1" tabindex="-1"></a>appearances_tbl <span class="sc">|&gt;</span></span>
+<span id="cb38-2"><a href="#cb38-2" tabindex="-1"></a>  <span class="fu">left_join</span>(films_tbl, <span class="at">by =</span> <span class="st">&quot;film_id&quot;</span>, <span class="at">unnest =</span> <span class="cn">FALSE</span>) <span class="sc">|&gt;</span></span>
+<span id="cb38-3"><a href="#cb38-3" tabindex="-1"></a>  <span class="fu">collect</span>()</span></code></pre></div>
+</div>
+</div>
 <div id="notes" class="section level1">
 <h1>Notes</h1>
 <p>The examples above stay within the currently supported subset:</p>
@@ -586,11 +765,20 @@ values,</li>
 <li>scalar expressions for <code>mutate()</code> and
 <code>transmute()</code>, plus the special <code>1:n()</code>
 row-numbering case,</li>
-<li>conservative grouped summaries,</li>
+<li>conservative grouped summaries, including computed group keys and
+the extended accumulator set (v0.4.0),</li>
+<li>name-based tidyselect helpers and <code>across()</code> in
+<code>select()</code>/<code>mutate()</code>/<code>summarise()</code>
+(v0.4.0),</li>
+<li>window functions via <code>$setWindowFields</code> (v0.4.0),</li>
+<li><code>inner_join()</code> / <code>left_join()</code> /
+<code>semi_join()</code> / <code>anti_join()</code> via
+<code>$lookup</code> against a plain right-hand <code>tbl_mongo</code>
+(v0.4.0),</li>
 <li>explicit flattening of nested object fields with
 <code>flatten_fields()</code>,</li>
 <li>array row expansion with <code>unwind_array()</code>,</li>
-<li>no joins, window functions, or automatic client-side fallback.</li>
+<li>no reshaping, writes, or automatic client-side fallback.</li>
 </ul>
 <p>If a query falls outside that subset, <code>mdbplyr</code> is
 designed to fail explicitly rather than guess or silently change
